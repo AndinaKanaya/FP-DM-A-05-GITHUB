@@ -28,21 +28,24 @@ AKSEN = "#C2410C"
 
 st.markdown(
     """<style>
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
+.stApp,.stApp *:not([data-testid="stIconMaterial"]):not([class*="material"]){font-family:'Poppins',sans-serif!important}
 .stApp{background:#FAF7F2}
 header[data-testid="stHeader"]{background:transparent}
 .block-container{padding-top:1.6rem;max-width:1240px}
 [data-testid="stMainBlockContainer"] hr{border:none;margin:.4rem 0}
-h1,h2,h3,.hd{font-family:'Fraunces',Georgia,serif!important;color:#1F1B16}
+h1,h2,h3,.hd{color:#1F1B16}
 h3{font-size:1.25rem!important;font-weight:600!important}
 [data-testid="stSidebar"]{border-right:1px solid #E7DED3}
 .brand{font-weight:700;font-size:1.1rem;color:#1F1B16;display:flex;align-items:center;margin:4px 0 22px}
-.logo{display:inline-flex;width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#E2622C,#B83A10);color:#fff;align-items:center;justify-content:center;margin-right:10px;font-family:'Fraunces',serif}
+.logo{display:inline-flex;width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#E2622C,#B83A10);color:#fff;align-items:center;justify-content:center;margin-right:10px}
 .lab{font-size:.58rem;letter-spacing:.18em;color:#A8998A;margin-left:6px;font-weight:500}
 .side div{padding:11px 0;border-bottom:1px solid #E7DED3;font-size:.88rem;color:#4A4036;line-height:1.4}
 .side div:last-child{border-bottom:none}
 .side b{font-size:.74rem;color:#8A7B6C;text-transform:uppercase;letter-spacing:.06em;font-weight:600}
-.hd{font-size:2.5rem;font-weight:600;letter-spacing:-.02em;margin:26px 0 4px;line-height:1.15}
+.hd{font-size:2.05rem;font-weight:600;letter-spacing:-.02em;margin:26px 0 4px;line-height:1.25}
+.chips span{background:#F6EFE6;border-radius:999px;padding:4px 12px;margin:0 6px 8px 0;display:inline-block;font-size:.8rem;color:#4A4036}
+.chips b{color:#1F1B16}
 .hd .g{color:#A8998A}
 .hs{color:#7A6C5E;font-size:.95rem;margin-bottom:20px;max-width:900px}
 .ct{font-weight:600;font-size:1.02rem;color:#1F1B16}
@@ -97,7 +100,7 @@ def tata(fig, tinggi=380):
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         legend=dict(orientation="h", y=1.1, x=1, xanchor="right"),
-        font=dict(color="#4A4036"),
+        font=dict(family="Poppins, sans-serif", color="#4A4036"),
         legend_title_text="",
         title_font=dict(size=15, color="#0F172A"),
     )
@@ -242,7 +245,6 @@ PAGES = [
     "Exploratory Data Analysis",
     "Hasil Clustering",
     "Data Wilayah",
-    "Interpretasi dan Implikasi",
 ]
 
 st.sidebar.markdown(
@@ -282,39 +284,116 @@ if halaman == "Dashboard":
     kpi(d, "Jumlah cluster", 2, "K-Means (K=2)")
     st.write("")
 
-    k0, k1 = st.columns(2)
-    kpi(k0, "Cluster 0", f"{jumlah[0]} wilayah", f"{persen[0]:.2f}% dari seluruh wilayah")
-    kpi(k1, "Cluster 1", f"{jumlah[1]} wilayah", f"{persen[1]:.2f}% dari seluruh wilayah")
-    st.write("")
+    # ---- bahan analisis ----
+    c0, c1 = profil_cluster.loc[0], profil_cluster.loc[1]
+    m0, m1 = median_cluster.loc[0], median_cluster.loc[1]
+
+    def jml(j, k):
+        return int(komposisi_jenis.loc[j, k]) if j in komposisi_jenis.index else 0
+
+    kota0, kota1, kab0, kab1 = jml("Kota", 0), jml("Kota", 1), jml("Kabupaten", 0), jml("Kabupaten", 1)
+    sc = pd.DataFrame(X_scaled, columns=FITUR)
+    sc["Cluster"] = "Cluster " + df_hasil["Cluster"].astype(str).values
+    zprof = sc.groupby("Cluster")[FITUR].mean()
+    ev = hitung_evaluasi_k(X_scaled)
+    sil = ev.loc[ev["K"] == 2, "Silhouette"].iloc[0]
+    db2 = ev.loc[ev["K"] == 2, "Davies-Bouldin"].iloc[0]
+    kdb = int(ev.loc[ev["Davies-Bouldin"].idxmin(), "K"])
+    dbmin = ev["Davies-Bouldin"].min()
+    if not (c0["IPM"] > c1["IPM"] and c0["P0"] < c1["P0"] and c0["PDRB_Kapita"] > c1["PDRB_Kapita"]):
+        st.warning("Pola cluster berbeda dari yang diasumsikan pada teks analisis. Periksa kembali hasil clustering.")
+
+    st.markdown("### Ringkasan Analisis Hasil Clustering")
+
+    def kartu_cluster(kol, no, nama, c, m, n_wil, p, teks):
+        with kol.container(key=f"kartu_cl{no}"):
+            judul_kartu(f"{no}. Interpretasi {nama}", f"{n_wil} wilayah ({p:.2f}% dari seluruh wilayah)")
+            st.markdown(
+                f'<div class="chips"><span>IPM <b>{c["IPM"]:.2f}</b></span><span>P0 <b>{c["P0"]:.2f}%</b></span>'
+                f'<span>TPT <b>{c["TPT"]:.2f}%</b></span><span>PDRB median <b>{m["PDRB_Kapita"]:,.0f}</b></span></div>',
+                unsafe_allow_html=True)
+            st.write(teks)
+            z = zprof.loc[nama]
+            fig = px.bar(x=z.values, y=FITUR, orientation="h", color_discrete_sequence=[WARNA[nama]],
+                         title="Posisi terhadap rata-rata keseluruhan (z-score)")
+            fig.update_layout(showlegend=False, xaxis_title=None, yaxis_title=None)
+            fig.add_vline(x=0, line_color="#4A4036", line_width=1)
+            st.plotly_chart(tata(fig, 240), width="stretch")
 
     g1, g2 = st.columns(2)
-    with g1.container(key="kartu_proporsi"):
-        judul_kartu("Proporsi anggota cluster", "Persentase wilayah pada setiap cluster")
-        fig = px.pie(
-            names=["Cluster 0", "Cluster 1"],
-            values=[jumlah[0], jumlah[1]],
-            hole=0.55,
-            color=["Cluster 0", "Cluster 1"],
-            color_discrete_map=WARNA,
-        )
-        st.plotly_chart(tata(fig, 330), width="stretch")
-    with g2.container(key="kartu_provinsi"):
-        judul_kartu("Anggota cluster per provinsi", "Jumlah wilayah pada setiap cluster")
-        dp = df_lbl.groupby(["Provinsi", "Cluster"]).size().reset_index(name="Jumlah")
-        fig = px.bar(dp, x="Provinsi", y="Jumlah", color="Cluster",
-                     barmode="stack", color_discrete_map=WARNA)
-        st.plotly_chart(tata(fig, 330), width="stretch")
-
+    kartu_cluster(g1, 1, "Cluster 0", c0, m0, jumlah[0], persen[0],
+        f"IPM tertinggi, persentase penduduk miskin lebih rendah, dan PDRB per kapita lebih tinggi. "
+        f"Cluster ini didominasi kota ({kota0} dari {jumlah[0]} anggota). TPT-nya justru lebih tinggi "
+        f"daripada Cluster 1. Rata-rata PDRB ({c0['PDRB_Kapita']:,.0f}) jauh di atas median "
+        f"({m0['PDRB_Kapita']:,.0f} ribu rupiah) karena pengaruh wilayah bernilai ekstrem.")
+    kartu_cluster(g2, 2, "Cluster 1", c1, m1, jumlah[1], persen[1],
+        f"IPM lebih rendah, persentase penduduk miskin lebih tinggi, dan PDRB per kapita lebih rendah. "
+        f"Cluster ini didominasi kabupaten ({kab1} dari {jumlah[1]} anggota; {kota1} kota). TPT lebih "
+        f"rendah, tetapi ini tidak otomatis berarti kondisi ketenagakerjaan lebih baik.")
     st.write("")
-    st.markdown("### Indikator Penelitian")
-    cols = st.columns(4)
-    for col, (nama, ket) in zip(cols, [
-        ("IPM", "Indeks Pembangunan Manusia"),
-        ("P0", "Persentase Penduduk Miskin"),
-        ("TPT", "Tingkat Pengangguran Terbuka"),
-        ("PDRB per Kapita", "ADHB, ribu rupiah"),
-    ]):
-        kpi(col, "Indikator", nama, ket)
+
+    # ---- 3. Perbandingan ----
+    with st.container(key="kartu_banding"):
+        judul_kartu("3. Perbandingan Kedua Cluster", "Selisih rata-rata dan tumpang tindih nilai antarcluster")
+        l, r = st.columns(2)
+        with l:
+            zp = zprof.T.reset_index().melt(id_vars="index", var_name="Cluster", value_name="z")
+            fig = px.bar(zp, x="index", y="z", color="Cluster", barmode="group", color_discrete_map=WARNA,
+                         labels={"index": "Indikator", "z": "Rata-rata terstandardisasi"},
+                         title="Profil terstandardisasi")
+            st.plotly_chart(tata(fig, 340), width="stretch")
+        with r:
+            pilih = st.selectbox("Lihat sebaran indikator:", FITUR, key="dash_ind")
+            fig = px.box(df_lbl, x="Cluster", y=pilih, color="Cluster", color_discrete_map=WARNA,
+                         points="all", title=f"Sebaran {pilih} per cluster")
+            fig.update_layout(showlegend=False)
+            st.plotly_chart(tata(fig, 300), width="stretch")
+        st.markdown(
+            f'<div class="chips"><span>IPM Cluster 0 lebih tinggi <b>{c0["IPM"] - c1["IPM"]:.2f}</b> poin</span>'
+            f'<span>P0 Cluster 1 lebih tinggi <b>{c1["P0"] - c0["P0"]:.2f}</b> poin</span>'
+            f'<span>TPT Cluster 0 lebih tinggi <b>{c0["TPT"] - c1["TPT"]:.2f}</b> poin</span>'
+            f'<span>PDRB Cluster 0 <b>{c0["PDRB_Kapita"] / c1["PDRB_Kapita"]:.1f}x</b> (median <b>{m0["PDRB_Kapita"] / m1["PDRB_Kapita"]:.1f}x</b>)</span></div>',
+            unsafe_allow_html=True)
+        st.caption("Kotak yang saling bertumpuk menunjukkan batas antarcluster tidak mutlak: ada wilayah di kedua cluster dengan nilai indikator yang mirip.")
+    st.write("")
+
+    # ---- 4. Sebaran provinsi ----
+    with st.container(key="kartu_sebaran"):
+        judul_kartu("4. Sebaran Cluster Antarprovinsi", "Persentase wilayah pada setiap cluster di tiap provinsi")
+        pp = distribusi_provinsi_persen.reset_index().melt(id_vars="Provinsi", var_name="Cluster", value_name="Persen")
+        pp["Cluster"] = "Cluster " + pp["Cluster"].astype(str)
+        fig = px.bar(pp, x="Persen", y="Provinsi", color="Cluster", orientation="h", barmode="stack",
+                     color_discrete_map=WARNA, labels={"Persen": "Persentase wilayah (%)"})
+        st.plotly_chart(tata(fig, 330), width="stretch")
+        dua = int(((distribusi_provinsi[0] > 0) & (distribusi_provinsi[1] > 0)).sum())
+        pmax = distribusi_provinsi_persen[1].idxmax()
+        st.write(f"{dua} dari {df['Provinsi'].nunique()} provinsi memuat wilayah dari kedua cluster; hanya DKI Jakarta yang seluruhnya "
+                 f"berada di Cluster 0. Proporsi Cluster 1 tertinggi ada di {pmax} ({distribusi_provinsi_persen.loc[pmax, 1]:.1f}%). "
+                 "Artinya pengelompokan tidak mengikuti batas provinsi, dan jumlah wilayah per provinsi yang kecil (DI Yogyakarta 5, DKI Jakarta 6) membuat persentasenya sensitif.")
+    st.write("")
+
+    # ---- 5 & 6 ----
+    h1, h2 = st.columns(2)
+    with h1.container(key="kartu_implikasi"):
+        judul_kartu("5. Implikasi Hasil Data Mining", "Apa artinya bagi pemahaman kondisi wilayah")
+        st.markdown(
+            f"""
+1. Kondisi sosial ekonomi di Pulau Jawa tidak seragam: ada kelompok dengan IPM dan PDRB per kapita relatif lebih tinggi serta P0 lebih rendah, dan kelompok dengan pola sebaliknya.
+2. Hasil dapat menjadi gambaran awal untuk membandingkan wilayah yang serupa dan menentukan prioritas kajian lanjutan. Hasil ini bukan penentu kebijakan.
+3. Analisis hanya di tingkat provinsi dapat menyembunyikan variasi antarwilayah.
+4. Cluster 0 dominan kota ({kota0} dari {kota0 + kota1} kota) dan Cluster 1 dominan kabupaten ({kab1} dari {kab0 + kab1} kabupaten). Ini pola pada data, bukan bukti bahwa status wilayah menyebabkannya.
+5. TPT perlu dibaca hati-hati: nilainya tidak menggambarkan kualitas atau jenis pekerjaan.
+""")
+    with h2.container(key="kartu_batas"):
+        judul_kartu("6. Keterbatasan Interpretasi", "Hal yang perlu diingat saat membaca hasil")
+        st.markdown(
+            f"""
+1. K-Means hanya mengelompokkan berdasarkan kemiripan nilai. Hasilnya bukan sebab-akibat, dan label Cluster 0 dan Cluster 1 bukan kategori resmi daerah maju atau tertinggal.
+2. Struktur cluster tergolong lemah hingga sedang (Silhouette {sil:.3f}). Davies-Bouldin K=2 ({db2:.3f}) bukan yang terendah (K={kdb}: {dbmin:.3f}), sehingga K=2 tidak dipilih berdasarkan semua metrik sekaligus.
+3. Rentang IPM dan P0 kedua cluster saling tumpang tindih.
+4. Calon outlier PDRB tidak dihapus; transformasi log1p hanya mengurangi pengaruhnya.
+5. Hanya empat indikator pada satu tahun (2024), dan PDRB menggunakan harga berlaku (ADHB).
+""")
 
 
 elif halaman == "Exploratory Data Analysis":
@@ -466,151 +545,6 @@ elif halaman == "Data Wilayah":
 # 9. HALAMAN INTERPRETASI DAN IMPLIKASI
 # ============================================================
 
-elif halaman == "Interpretasi dan Implikasi":
-    header("Interpretasi", "dan Implikasi", "Seluruh angka dihitung langsung dari data dan hasil K-Means pada aplikasi ini.")
-    with st.container(key="kartu_interpretasi"):
-        c0 = profil_cluster.loc[0]
-        c1 = profil_cluster.loc[1]
-        m0 = median_cluster.loc[0]
-        m1 = median_cluster.loc[1]
-
-        kota0 = int(komposisi_jenis.loc["Kota", 0]) if "Kota" in komposisi_jenis.index else 0
-        kota1 = int(komposisi_jenis.loc["Kota", 1]) if "Kota" in komposisi_jenis.index else 0
-        kab0 = int(komposisi_jenis.loc["Kabupaten", 0]) if "Kabupaten" in komposisi_jenis.index else 0
-        kab1 = int(komposisi_jenis.loc["Kabupaten", 1]) if "Kabupaten" in komposisi_jenis.index else 0
-        total_kota = kota0 + kota1
-
-        pdrb_max_0 = df_hasil.loc[df_hasil["Cluster"] == 0, "PDRB_Kapita"].max()
-
-        # Teks di bawah ditulis untuk pola: Cluster 0 = IPM & PDRB lebih tinggi,
-        # P0 lebih rendah. Jika pola berubah, tampilkan peringatan.
-        pola_sesuai = (
-            c0["IPM"] > c1["IPM"]
-            and c0["P0"] < c1["P0"]
-            and c0["PDRB_Kapita"] > c1["PDRB_Kapita"]
-            and c0["TPT"] > c1["TPT"]
-        )
-        if not pola_sesuai:
-            st.warning(
-                "Pola cluster berbeda dari yang diasumsikan pada teks "
-                "interpretasi. Periksa kembali hasil clustering sebelum "
-                "membaca teks di bawah."
-            )
-
-        # ---- 1. Profil ----
-        st.markdown("### 1. Profil Setiap Cluster")
-        st.markdown("**Rata-rata**")
-        st.dataframe(profil_cluster.round(2), width="stretch")
-        st.markdown("**Median**")
-        st.dataframe(median_cluster.round(2), width="stretch")
-        st.caption("PDRB per kapita dinyatakan dalam ribu rupiah (ADHB).")
-        st.divider()
-
-        # ---- 2. Interpretasi tiap cluster ----
-        st.markdown("### 2. Interpretasi Setiap Cluster")
-
-        st.subheader(f"Cluster 0 ({jumlah[0]} wilayah, {persen[0]:.2f}%)")
-        st.write(
-            f"Cluster 0 memiliki rata-rata IPM yang lebih tinggi "
-            f"({c0['IPM']:.2f}), persentase penduduk miskin yang lebih rendah "
-            f"({c0['P0']:.2f}%), dan PDRB per kapita yang lebih tinggi "
-            f"(rata-rata {c0['PDRB_Kapita']:,.2f} ribu rupiah; median "
-            f"{m0['PDRB_Kapita']:,.0f} ribu rupiah) dibandingkan Cluster 1. "
-            f"Rata-rata TPT cluster ini ({c0['TPT']:.2f}%) justru lebih "
-            f"tinggi daripada Cluster 1. Cluster ini didominasi wilayah "
-            f"berstatus kota: {kota0} dari {jumlah[0]} anggotanya adalah kota "
-            f"dan {kab0} adalah kabupaten. Rata-rata PDRB per kapita berada "
-            f"jauh di atas mediannya, sehingga dipengaruhi oleh sejumlah "
-            f"wilayah dengan nilai yang sangat tinggi (maksimum "
-            f"{pdrb_max_0:,.0f} ribu rupiah)."
-        )
-
-        st.subheader(f"Cluster 1 ({jumlah[1]} wilayah, {persen[1]:.2f}%)")
-        st.write(
-            f"Cluster 1 memiliki rata-rata IPM yang lebih rendah "
-            f"({c1['IPM']:.2f}), persentase penduduk miskin yang lebih tinggi "
-            f"({c1['P0']:.2f}%), dan PDRB per kapita yang lebih rendah "
-            f"(rata-rata {c1['PDRB_Kapita']:,.2f} ribu rupiah; median "
-            f"{m1['PDRB_Kapita']:,.0f} ribu rupiah) dibandingkan Cluster 0. "
-            f"Rata-rata TPT cluster ini ({c1['TPT']:.2f}%) lebih rendah. "
-            f"Cluster ini didominasi wilayah berstatus kabupaten: {kab1} dari "
-            f"{jumlah[1]} anggotanya adalah kabupaten dan {kota1} adalah kota."
-        )
-        st.divider()
-
-        # ---- 3. Perbedaan ----
-        st.markdown("### 3. Perbedaan Karakteristik Kedua Cluster")
-        st.markdown(
-            f"""
-- **IPM:** rata-rata Cluster 0 lebih tinggi sekitar {c0['IPM'] - c1['IPM']:.2f} poin.
-- **P0:** rata-rata Cluster 1 lebih tinggi sekitar {c1['P0'] - c0['P0']:.2f} poin.
-- **TPT:** rata-rata Cluster 0 lebih tinggi sekitar {c0['TPT'] - c1['TPT']:.2f} poin.
-- **PDRB per kapita:** rata-rata Cluster 0 sekitar {c0['PDRB_Kapita'] / c1['PDRB_Kapita']:.1f} kali Cluster 1; berdasarkan median, selisihnya sekitar {m0['PDRB_Kapita'] / m1['PDRB_Kapita']:.1f} kali.
-"""
-        )
-        st.write(
-            f"Pada IPM dan P0, rentang nilai kedua cluster saling tumpang "
-            f"tindih. Misalnya, IPM Cluster 0 berkisar "
-            f"{df_hasil.loc[df_hasil['Cluster'] == 0, 'IPM'].min():.2f} hingga "
-            f"{df_hasil.loc[df_hasil['Cluster'] == 0, 'IPM'].max():.2f}, "
-            f"sedangkan Cluster 1 berkisar "
-            f"{df_hasil.loc[df_hasil['Cluster'] == 1, 'IPM'].min():.2f} hingga "
-            f"{df_hasil.loc[df_hasil['Cluster'] == 1, 'IPM'].max():.2f}. "
-            f"Artinya, batas antarcluster tidak mutlak."
-        )
-        st.divider()
-
-        # ---- 4. Distribusi provinsi ----
-        st.markdown("### 4. Distribusi Cluster Berdasarkan Provinsi")
-        tabel_provinsi = distribusi_provinsi.copy()
-        tabel_provinsi.columns = ["Cluster 0 (wilayah)", "Cluster 1 (wilayah)"]
-        tabel_provinsi["Cluster 0 (%)"] = distribusi_provinsi_persen[0].round(1)
-        tabel_provinsi["Cluster 1 (%)"] = distribusi_provinsi_persen[1].round(1)
-        st.dataframe(tabel_provinsi, width="stretch")
-
-        st.write(
-            "Kecuali DKI Jakarta, setiap provinsi memiliki wilayah di kedua "
-            "cluster. Hal ini menunjukkan adanya variasi kondisi sosial "
-            "ekonomi di dalam satu provinsi, sehingga satu provinsi tidak "
-            "dapat disimpulkan sebagai satu kelompok saja. Jumlah wilayah "
-            "per provinsi juga berbeda-beda (DI Yogyakarta hanya 5 wilayah, "
-            "DKI Jakarta 6 wilayah), sehingga persentase pada provinsi kecil "
-            "perlu dibaca dengan hati-hati."
-        )
-        st.divider()
-
-        # ---- 5. Implikasi ----
-        st.markdown("### 5. Implikasi Hasil Pengelompokan")
-        st.markdown(
-            f"""
-1. Kondisi sosial ekonomi kabupaten/kota di Pulau Jawa tidak seragam. Wilayah dengan IPM lebih tinggi cenderung memiliki persentase penduduk miskin lebih rendah dan PDRB per kapita lebih tinggi (Cluster 0), sedangkan wilayah dengan IPM lebih rendah cenderung memiliki P0 lebih tinggi dan PDRB per kapita lebih rendah (Cluster 1).
-2. Hasil ini dapat menjadi gambaran awal untuk melihat wilayah yang memiliki karakteristik serupa, misalnya sebagai bahan pertimbangan dalam membandingkan wilayah atau menentukan prioritas kajian lebih lanjut. Hasil ini bukan penentu kebijakan.
-3. {kab1} dari {jumlah[1]} anggota Cluster 1 adalah kabupaten dan {kota0} dari {total_kota} kota berada di Cluster 0. Pola ini menunjukkan perbedaan karakteristik antara wilayah kota dan kabupaten pada indikator yang digunakan.
-4. Perencanaan di tingkat provinsi perlu memperhatikan variasi antarwilayah di dalamnya, karena hampir seluruh provinsi memiliki wilayah di kedua cluster.
-5. TPT yang lebih rendah tidak otomatis berarti kondisi ketenagakerjaan lebih baik. TPT hanya mengukur penduduk yang aktif mencari kerja dan tidak menggambarkan kualitas atau jenis pekerjaan.
-"""
-        )
-        st.divider()
-
-        # ---- 6. Batasan ----
-        st.markdown("### 6. Batasan Interpretasi")
-        evaluasi = hitung_evaluasi_k(X_scaled)
-        sil_k2 = evaluasi.loc[evaluasi["K"] == 2, "Silhouette"].iloc[0]
-        db_k2 = evaluasi.loc[evaluasi["K"] == 2, "Davies-Bouldin"].iloc[0]
-        db_min = evaluasi["Davies-Bouldin"].min()
-        k_db_min = int(evaluasi.loc[evaluasi["Davies-Bouldin"].idxmin(), "K"])
-
-        st.markdown(
-            f"""
-1. K-Means hanya mengelompokkan wilayah berdasarkan kemiripan nilai indikator. Hasilnya tidak menunjukkan hubungan sebab-akibat, dan label Cluster 0 dan Cluster 1 bukan kategori resmi seperti daerah maju atau tertinggal.
-2. Kualitas pemisahan cluster tergolong sedang. Silhouette Score untuk K=2 adalah {sil_k2:.3f}. Davies-Bouldin Index K=2 ({db_k2:.3f}) bukan yang terendah; nilai terendah ada pada K={k_db_min} ({db_min:.3f}). Pemilihan K=2 terutama didasarkan pada Silhouette Score dan Calinski-Harabasz Index tertinggi, bukan pada seluruh metrik secara bersamaan.
-3. Rentang nilai IPM dan P0 pada kedua cluster saling tumpang tindih, sehingga batas antarcluster tidak mutlak.
-4. Calon outlier pada PDRB per kapita tidak dihapus. Pengaruhnya dikurangi dengan transformasi logaritmik, namun rata-rata PDRB per kapita pada Cluster 0 tetap dipengaruhi nilai yang sangat tinggi.
-5. Analisis hanya memakai empat indikator dan satu tahun (2024), sehingga tidak mencakup aspek lain seperti kesenjangan pendapatan, infrastruktur, atau perubahan dari waktu ke waktu.
-6. Data bersumber dari tabel BPS tingkat provinsi. Konsistensi periode pengukuran (misalnya P0 dan TPT) dan definisi metode antarprovinsi perlu diverifikasi pada sumber resmi.
-7. PDRB per kapita yang digunakan adalah atas dasar harga berlaku (ADHB), sehingga nilainya mencerminkan harga tahun berjalan dan tidak disesuaikan dengan inflasi.
-"""
-        )
 
 
 # ============================================================

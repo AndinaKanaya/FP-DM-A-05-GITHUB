@@ -46,6 +46,7 @@ h3{font-size:1.25rem!important;font-weight:600!important}
 .hd{font-size:2.05rem;font-weight:600;letter-spacing:-.02em;margin:26px 0 4px;line-height:1.25}
 .chips span{background:#F6EFE6;border-radius:999px;padding:4px 12px;margin:0 6px 8px 0;display:inline-block;font-size:.8rem;color:#4A4036}
 .chips b{color:#1F1B16}
+[class*="st-key-kartu_"] .stTabs [data-baseweb="tab-panel"]{border:none;padding:0;margin-top:8px}
 .hd .g{color:#A8998A}
 .hs{color:#7A6C5E;font-size:.95rem;margin-bottom:20px;max-width:900px}
 .ct{font-weight:600;font-size:1.02rem;color:#1F1B16}
@@ -284,7 +285,7 @@ if halaman == "Dashboard":
     kpi(d, "Jumlah cluster", 2, "K-Means (K=2)")
     st.write("")
 
-    # ---- bahan analisis ----
+    # ---- bahan ----
     c0, c1 = profil_cluster.loc[0], profil_cluster.loc[1]
     m0, m1 = median_cluster.loc[0], median_cluster.loc[1]
 
@@ -297,102 +298,113 @@ if halaman == "Dashboard":
     zprof = sc.groupby("Cluster")[FITUR].mean()
     ev = hitung_evaluasi_k(X_scaled)
     sil = ev.loc[ev["K"] == 2, "Silhouette"].iloc[0]
-    db2 = ev.loc[ev["K"] == 2, "Davies-Bouldin"].iloc[0]
     kdb = int(ev.loc[ev["Davies-Bouldin"].idxmin(), "K"])
-    dbmin = ev["Davies-Bouldin"].min()
     if not (c0["IPM"] > c1["IPM"] and c0["P0"] < c1["P0"] and c0["PDRB_Kapita"] > c1["PDRB_Kapita"]):
-        st.warning("Pola cluster berbeda dari yang diasumsikan pada teks analisis. Periksa kembali hasil clustering.")
+        st.warning("Pola cluster berbeda dari yang diasumsikan pada teks ringkasan. Periksa kembali hasil clustering.")
 
-    st.markdown("### Ringkasan Analisis Hasil Clustering")
-
-    def kartu_cluster(kol, no, nama, c, m, n_wil, p, teks):
+    # ---- ringkasan dua cluster ----
+    def kartu_ringkas(kol, no, c, m, n_wil, p, tag):
         with kol.container(key=f"kartu_cl{no}"):
-            judul_kartu(f"{no}. Interpretasi {nama}", f"{n_wil} wilayah ({p:.2f}% dari seluruh wilayah)")
+            judul_kartu(f"Cluster {no} · {n_wil} wilayah ({p:.2f}%)", tag)
             st.markdown(
                 f'<div class="chips"><span>IPM <b>{c["IPM"]:.2f}</b></span><span>P0 <b>{c["P0"]:.2f}%</b></span>'
                 f'<span>TPT <b>{c["TPT"]:.2f}%</b></span><span>PDRB median <b>{m["PDRB_Kapita"]:,.0f}</b></span></div>',
                 unsafe_allow_html=True)
-            st.write(teks)
-            z = zprof.loc[nama]
-            fig = px.bar(x=z.values, y=FITUR, orientation="h", color_discrete_sequence=[WARNA[nama]],
-                         title="Posisi terhadap rata-rata keseluruhan (z-score)")
-            fig.update_layout(showlegend=False, xaxis_title=None, yaxis_title=None)
-            fig.add_vline(x=0, line_color="#4A4036", line_width=1)
-            st.plotly_chart(tata(fig, 240), width="stretch")
 
+    r1, r2 = st.columns(2)
+    kartu_ringkas(r1, 0, c0, m0, jumlah[0], persen[0],
+                  f"IPM dan PDRB tinggi, P0 rendah, TPT lebih tinggi · dominan kota ({kota0} dari {jumlah[0]})")
+    kartu_ringkas(r2, 1, c1, m1, jumlah[1], persen[1],
+                  f"IPM dan PDRB lebih rendah, P0 tinggi, TPT lebih rendah · dominan kabupaten ({kab1} dari {jumlah[1]})")
+    st.write("")
+
+    # ---- baris grafik 1: profil & sebaran ----
     g1, g2 = st.columns(2)
-    kartu_cluster(g1, 1, "Cluster 0", c0, m0, jumlah[0], persen[0],
-        f"IPM tertinggi, persentase penduduk miskin lebih rendah, dan PDRB per kapita lebih tinggi. "
-        f"Cluster ini didominasi kota ({kota0} dari {jumlah[0]} anggota). TPT-nya justru lebih tinggi "
-        f"daripada Cluster 1. Rata-rata PDRB ({c0['PDRB_Kapita']:,.0f}) jauh di atas median "
-        f"({m0['PDRB_Kapita']:,.0f} ribu rupiah) karena pengaruh wilayah bernilai ekstrem.")
-    kartu_cluster(g2, 2, "Cluster 1", c1, m1, jumlah[1], persen[1],
-        f"IPM lebih rendah, persentase penduduk miskin lebih tinggi, dan PDRB per kapita lebih rendah. "
-        f"Cluster ini didominasi kabupaten ({kab1} dari {jumlah[1]} anggota; {kota1} kota). TPT lebih "
-        f"rendah, tetapi ini tidak otomatis berarti kondisi ketenagakerjaan lebih baik.")
+    with g1.container(key="kartu_radar"):
+        judul_kartu("Profil Cluster", "Rata-rata terstandardisasi: di atas 0 berarti di atas rata-rata seluruh wilayah")
+        zp = zprof.reset_index().melt(id_vars="Cluster", var_name="Indikator", value_name="z")
+        fig = px.line_polar(zp, r="z", theta="Indikator", color="Cluster", line_close=True,
+                            color_discrete_map=WARNA)
+        fig.update_traces(fill="toself", opacity=0.55)
+        st.plotly_chart(tata(fig, 340), width="stretch")
+    with g2.container(key="kartu_sebaran_ind"):
+        judul_kartu("Sebaran Indikator per Cluster", "Kotak yang saling bertumpuk berarti batas cluster tidak mutlak")
+        pilih = st.selectbox("Indikator", FITUR, key="dash_ind", label_visibility="collapsed")
+        fig = px.box(df_lbl, x="Cluster", y=pilih, color="Cluster", color_discrete_map=WARNA,
+                     points="all", hover_name="Kabupaten/Kota")
+        fig.update_layout(showlegend=False, xaxis_title=None)
+        st.plotly_chart(tata(fig, 290), width="stretch")
     st.write("")
 
-    # ---- 3. Perbandingan ----
-    with st.container(key="kartu_banding"):
-        judul_kartu("3. Perbandingan Kedua Cluster", "Selisih rata-rata dan tumpang tindih nilai antarcluster")
-        l, r = st.columns(2)
-        with l:
-            zp = zprof.T.reset_index().melt(id_vars="index", var_name="Cluster", value_name="z")
-            fig = px.bar(zp, x="index", y="z", color="Cluster", barmode="group", color_discrete_map=WARNA,
-                         labels={"index": "Indikator", "z": "Rata-rata terstandardisasi"},
-                         title="Profil terstandardisasi")
-            st.plotly_chart(tata(fig, 340), width="stretch")
-        with r:
-            pilih = st.selectbox("Lihat sebaran indikator:", FITUR, key="dash_ind")
-            fig = px.box(df_lbl, x="Cluster", y=pilih, color="Cluster", color_discrete_map=WARNA,
-                         points="all", title=f"Sebaran {pilih} per cluster")
-            fig.update_layout(showlegend=False)
-            st.plotly_chart(tata(fig, 300), width="stretch")
-        st.markdown(
-            f'<div class="chips"><span>IPM Cluster 0 lebih tinggi <b>{c0["IPM"] - c1["IPM"]:.2f}</b> poin</span>'
-            f'<span>P0 Cluster 1 lebih tinggi <b>{c1["P0"] - c0["P0"]:.2f}</b> poin</span>'
-            f'<span>TPT Cluster 0 lebih tinggi <b>{c0["TPT"] - c1["TPT"]:.2f}</b> poin</span>'
-            f'<span>PDRB Cluster 0 <b>{c0["PDRB_Kapita"] / c1["PDRB_Kapita"]:.1f}x</b> (median <b>{m0["PDRB_Kapita"] / m1["PDRB_Kapita"]:.1f}x</b>)</span></div>',
-            unsafe_allow_html=True)
-        st.caption("Kotak yang saling bertumpuk menunjukkan batas antarcluster tidak mutlak: ada wilayah di kedua cluster dengan nilai indikator yang mirip.")
+    # ---- baris grafik 2: scatter & jenis ----
+    h1, h2 = st.columns([3, 2])
+    with h1.container(key="kartu_scatter"):
+        judul_kartu("IPM dan Persentase Penduduk Miskin", "Setiap titik adalah satu wilayah; arahkan kursor untuk melihat namanya")
+        fig = px.scatter(df_lbl, x="IPM", y="P0", color="Cluster", color_discrete_map=WARNA,
+                         hover_name="Kabupaten/Kota", hover_data=["Provinsi", "TPT", "PDRB_Kapita"])
+        fig.update_traces(marker=dict(size=10, opacity=0.85, line=dict(width=1, color="white")))
+        fig.update_yaxes(title_text="P0 (%)")
+        st.plotly_chart(tata(fig, 340), width="stretch")
+    with h2.container(key="kartu_jenis"):
+        judul_kartu("Komposisi Jenis Wilayah", f"{kota0} dari {kota0 + kota1} kota berada di Cluster 0")
+        dj = df_lbl.groupby(["Cluster", "Jenis"]).size().reset_index(name="Jumlah")
+        fig = px.bar(dj, x="Cluster", y="Jumlah", color="Jenis", barmode="stack", text="Jumlah",
+                     color_discrete_map={"Kabupaten": "#D6C7B5", "Kota": "#4A4036"})
+        fig.update_layout(xaxis_title=None)
+        st.plotly_chart(tata(fig, 340), width="stretch")
     st.write("")
 
-    # ---- 4. Sebaran provinsi ----
-    with st.container(key="kartu_sebaran"):
-        judul_kartu("4. Sebaran Cluster Antarprovinsi", "Persentase wilayah pada setiap cluster di tiap provinsi")
+    # ---- baris grafik 3: provinsi & peringkat ----
+    p1, p2 = st.columns(2)
+    with p1.container(key="kartu_sebaran"):
+        pmax = distribusi_provinsi_persen[1].idxmax()
+        judul_kartu("Sebaran Cluster per Provinsi",
+                    f"Hanya DKI Jakarta yang seluruhnya Cluster 0 · Cluster 1 terbanyak: {pmax} ({distribusi_provinsi_persen.loc[pmax, 1]:.1f}%)")
         pp = distribusi_provinsi_persen.reset_index().melt(id_vars="Provinsi", var_name="Cluster", value_name="Persen")
         pp["Cluster"] = "Cluster " + pp["Cluster"].astype(str)
         fig = px.bar(pp, x="Persen", y="Provinsi", color="Cluster", orientation="h", barmode="stack",
                      color_discrete_map=WARNA, labels={"Persen": "Persentase wilayah (%)"})
-        st.plotly_chart(tata(fig, 330), width="stretch")
-        dua = int(((distribusi_provinsi[0] > 0) & (distribusi_provinsi[1] > 0)).sum())
-        pmax = distribusi_provinsi_persen[1].idxmax()
-        st.write(f"{dua} dari {df['Provinsi'].nunique()} provinsi memuat wilayah dari kedua cluster; hanya DKI Jakarta yang seluruhnya "
-                 f"berada di Cluster 0. Proporsi Cluster 1 tertinggi ada di {pmax} ({distribusi_provinsi_persen.loc[pmax, 1]:.1f}%). "
-                 "Artinya pengelompokan tidak mengikuti batas provinsi, dan jumlah wilayah per provinsi yang kecil (DI Yogyakarta 5, DKI Jakarta 6) membuat persentasenya sensitif.")
+        st.plotly_chart(tata(fig, 340), width="stretch")
+    with p2.container(key="kartu_peringkat"):
+        judul_kartu("Peringkat Wilayah", "Warna batang menunjukkan cluster")
+
+        def topn(kol, besar):
+            d = df_lbl.nlargest(10, kol) if besar else df_lbl.nsmallest(10, kol)
+            f = px.bar(d, x=kol, y="Kabupaten/Kota", orientation="h", color="Cluster",
+                       color_discrete_map=WARNA, hover_data=["Provinsi"])
+            f.update_yaxes(categoryorder="total ascending" if besar else "total descending", title_text=None)
+            f.update_layout(showlegend=False)
+            return tata(f, 300)
+
+        t1, t2, t3, t4 = st.tabs(["IPM tertinggi", "IPM terendah", "P0 tertinggi", "PDRB tertinggi"])
+        with t1:
+            st.plotly_chart(topn("IPM", True), width="stretch")
+        with t2:
+            st.plotly_chart(topn("IPM", False), width="stretch")
+        with t3:
+            st.plotly_chart(topn("P0", True), width="stretch")
+        with t4:
+            st.plotly_chart(topn("PDRB_Kapita", True), width="stretch")
     st.write("")
 
-    # ---- 5 & 6 ----
-    h1, h2 = st.columns(2)
-    with h1.container(key="kartu_implikasi"):
-        judul_kartu("5. Implikasi Hasil Data Mining", "Apa artinya bagi pemahaman kondisi wilayah")
+    # ---- implikasi & keterbatasan (singkat) ----
+    i1, i2 = st.columns(2)
+    with i1.container(key="kartu_implikasi"):
+        judul_kartu("Implikasi")
         st.markdown(
-            f"""
-1. Kondisi sosial ekonomi di Pulau Jawa tidak seragam: ada kelompok dengan IPM dan PDRB per kapita relatif lebih tinggi serta P0 lebih rendah, dan kelompok dengan pola sebaliknya.
-2. Hasil dapat menjadi gambaran awal untuk membandingkan wilayah yang serupa dan menentukan prioritas kajian lanjutan. Hasil ini bukan penentu kebijakan.
-3. Analisis hanya di tingkat provinsi dapat menyembunyikan variasi antarwilayah.
-4. Cluster 0 dominan kota ({kota0} dari {kota0 + kota1} kota) dan Cluster 1 dominan kabupaten ({kab1} dari {kab0 + kab1} kabupaten). Ini pola pada data, bukan bukti bahwa status wilayah menyebabkannya.
-5. TPT perlu dibaca hati-hati: nilainya tidak menggambarkan kualitas atau jenis pekerjaan.
+            """
+- Kondisi sosial ekonomi di Pulau Jawa tidak seragam: ada dua kelompok dengan profil berbeda.
+- Cocok sebagai gambaran awal membandingkan wilayah dan menentukan prioritas kajian, bukan penentu kebijakan.
+- Rata-rata provinsi dapat menyembunyikan variasi antarwilayah.
+- TPT perlu dibaca hati-hati karena tidak menggambarkan kualitas pekerjaan.
 """)
-    with h2.container(key="kartu_batas"):
-        judul_kartu("6. Keterbatasan Interpretasi", "Hal yang perlu diingat saat membaca hasil")
+    with i2.container(key="kartu_batas"):
+        judul_kartu("Keterbatasan")
         st.markdown(
             f"""
-1. K-Means hanya mengelompokkan berdasarkan kemiripan nilai. Hasilnya bukan sebab-akibat, dan label Cluster 0 dan Cluster 1 bukan kategori resmi daerah maju atau tertinggal.
-2. Struktur cluster tergolong lemah hingga sedang (Silhouette {sil:.3f}). Davies-Bouldin K=2 ({db2:.3f}) bukan yang terendah (K={kdb}: {dbmin:.3f}), sehingga K=2 tidak dipilih berdasarkan semua metrik sekaligus.
-3. Rentang IPM dan P0 kedua cluster saling tumpang tindih.
-4. Calon outlier PDRB tidak dihapus; transformasi log1p hanya mengurangi pengaruhnya.
-5. Hanya empat indikator pada satu tahun (2024), dan PDRB menggunakan harga berlaku (ADHB).
+- Hasil bukan sebab-akibat, dan Cluster 0 atau 1 bukan kategori resmi maju atau tertinggal.
+- Struktur cluster lemah hingga sedang (Silhouette {sil:.3f}); K=2 tidak dipilih dari semua metrik (Davies-Bouldin terendah di K={kdb}).
+- Hanya empat indikator pada tahun 2024; outlier PDRB tidak dihapus.
 """)
 
 
